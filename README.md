@@ -332,7 +332,7 @@ Get-PanLog -Device $D -Type url -Last "04:00:00" -Count 5000 |
     Select-Object TimeGenerated,src,srcuser,category,misc
 ```
 
-PAN-OS log retrieval is asynchronous (a log query job runs on the firewall). `Get-PanLog` submits the job, waits for it, and returns the logs. If interrupted with Ctrl-C while waiting, the job is stopped on the firewall.
+PAN-OS log retrieval is asynchronous (a log query job runs on the firewall). `Get-PanLog` submits the job, waits for it, and returns the logs. If interrupted with Ctrl-C while waiting, the firewall is asked to stop the job.
 
 `-Device` accepts multiple devices (`Get-PanDevice -All | Get-PanLog`). Devices are queried one after another and `-Count` applies to each device. Each log's `Device` property is the device it came from.
 

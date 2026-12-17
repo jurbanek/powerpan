@@ -17,7 +17,17 @@ PAN-OS deletes the job automatically after the logs are retrieved successfully.
 
 :: Cleanup ::
 If the wait ends for any other reason (error, timeout, Ctrl-C, downstream cmdlet like Select-Object -First stopping the pipeline)
-the job is stopped (type=log action=finish) from the finally block so it is not left running on the device.
+the device is asked to stop the job (type=log action=finish) from the finally block.
+
+Do not expect more of action=finish than "stop working on it". Observed on PAN-OS:
+   - The reply is always <response status='success'><msg>Job has been removed.</msg></response>
+   - The job is NOT removed. A following action=get for the same job still succeeds, status FIN, whether the job was ACT or
+     already FIN when action=finish was sent.
+   - The only thing observed to remove a job is retrieving it (action=get when FIN). After that: "No such query job"
+   - <show><query><jobs></jobs></query></show> returned nothing while a job existed. It cannot be used to look for leftovers.
+So after an interrupted wait the job can remain on the device, finished and never retrieved, until PAN-OS disposes of it.
+Retrieving it just to have it removed would mean downloading up to 5000 logs to throw away. Not worth it.
+Jobs finish in a few seconds on a NGFW, so an interrupt (Ctrl-C) frequently lands after the job is FIN, during the download.
 .INPUTS
 None
 .OUTPUTS

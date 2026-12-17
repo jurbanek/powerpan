@@ -77,8 +77,8 @@ Be mindful of requesting counts greater than 5000.
 The *now* upper time bound used when > 5000 count to prevent logs arriving during paging from being captured multiple times.
 
 :: Cleanup ::
-If Get-PanLog is interrupted while waiting (Ctrl-C, or a downstream cmdlet like Select-Object -First), the log query job is
-stopped on the device.
+If Get-PanLog is interrupted while waiting (Ctrl-C, or a downstream cmdlet like Select-Object -First), the device is asked to
+stop the log query job. PAN-OS can keep the job around for a while afterwards, which is harmless.
 
 :: Multiple devices ::
 -Device accepts more than one PanDevice, as a parameter or from the pipeline. Devices are queried one after another.
