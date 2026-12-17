@@ -234,7 +234,7 @@ $AG = Construct-PanAddressGroup -Device $D -Location vsys1 -Name 'MyAddressGroup
 $AG.Member = @('H-1.1.1.1','H-2.2.2.2','MyAddress')
 $AG | Set-PanAddressGroup
 
-$S = Construct-PanAddress -Device $D -Location vsys1 -Name 'tcp-49152-65535'
+$S = Construct-PanService -Device $D -Location vsys1 -Name 'tcp-49152-65535'
 $S.Protocol = 'tcp'
 $S.Port = '49152-65535'
 $S.Tag = @('range')
