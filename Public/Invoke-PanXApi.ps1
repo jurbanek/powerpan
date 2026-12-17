@@ -25,7 +25,18 @@ Abstracts PAN-OS XML API core modes (actions)
       -Periods (.) are ignored/removed by PAN-OS. Avoid them in CertName
    -CertPassphrase is used when importing the private key
    -CertVsys is optional. If omitted, the API places the certificate in shared
+
+-Log is for retrieving logs. Log retrieval is asynchronous. Consider Get-PanLog, which does all of the below and returns log objects.
+-Log -LogType submits a new log query job. The job ID is in the response at Response.result.job
+   -Query is optional and uses the same filter syntax as the web interface Monitor tab
+   -NLogs is optional. PAN-OS default is 20, maximum is 5000
+   -Skip is optional. PAN-OS default is 0. Used to retrieve logs in batches
+   -Dir is optional. backward (newest first, PAN-OS default) or forward (oldest first)
+-Log -Get -JobId checks the job. When the job status is FIN the response includes the logs, after which PAN-OS deletes the job.
+-Log -Finish -JobId stops an active job.
 .NOTES
+Invoke-PanXApi attempts to mirror the PAN-OS XML API parameter names as closely as possible, despite many being non-standard PowerShell names.
+More "friendly" cmdlets like Get-PanAddress, Get-PanLog, and more attempt PowerShell standard names for parameters.
 .INPUTS
 PanDevice[]
 You can pipe a PanDevice to this cmdlet
@@ -45,6 +56,11 @@ Invoke-PanXApi -Device $Device -Config -Get -XPath "/config/xpath"
 Invoke-PanXApi -Device $Device -Config -Set -XPath "/config/xpath" -Element "<outer><inner>value</inner></outer>"
 .EXAMPLE
 Invoke-PanXApi -Device $Device -Uid -Cmd "<uid-message>...</uid-message>"
+.EXAMPLE
+Submit a log query job, then retrieve the logs when the job is finished. Consider Get-PanLog instead.
+
+$R = Invoke-PanXApi -Device $Device -Log -LogType traffic -Query "(addr.src in 10.0.0.0/8) and (app eq ssl)" -NLogs 100
+Invoke-PanXApi -Device $Device -Log -Get -JobId $R.Response.result.job
 .EXAMPLE
 Import and process the certificate and private key within, note the -Category keypair
 
@@ -94,6 +110,7 @@ Invoke-PanXApi -Device $Device -Import -Category certificate -File "C:\path\to\c
       [parameter(Mandatory=$true,Position=1,ParameterSetName='Config-Complete',HelpMessage='Type: config ')]
       [Switch] $Config,
       [parameter(Mandatory=$true,Position=2,ParameterSetName='Config-Get',HelpMessage='Retrieve candidate configuration')]
+      [parameter(Mandatory=$true,Position=2,ParameterSetName='Log-Get',HelpMessage='Check status of a log query job and retrieve its logs when finished')]
       [Switch] $Get,
       [parameter(Mandatory=$true,Position=2,ParameterSetName='Config-Show',HelpMessage='Retrieve active configuration')]
       [Switch] $Show,
@@ -184,6 +201,30 @@ Invoke-PanXApi -Device $Device -Import -Category certificate -File "C:\path\to\c
       [String] $CertPassphrase,
       [parameter(ParameterSetName='Import-Cert-Key',HelpMessage='Optional. If empty, defaults to shared')]
       [String] $CertVsys,
+      # Begin Log parameter sets
+      [parameter(Mandatory=$true,Position=1,ParameterSetName='Log-Submit',HelpMessage='Type: log')]
+      [parameter(Mandatory=$true,Position=1,ParameterSetName='Log-Get',HelpMessage='Type: log')]
+      [parameter(Mandatory=$true,Position=1,ParameterSetName='Log-Finish',HelpMessage='Type: log')]
+      [Switch] $Log,
+      [parameter(Mandatory=$true,Position=2,ParameterSetName='Log-Finish',HelpMessage='Stop an active log query job')]
+      [Switch] $Finish,
+      # No ValidateSet by design. New PAN-OS log types work without a PowerPAN update. Get-PanLog validates.
+      [parameter(Mandatory=$true,ParameterSetName='Log-Submit',HelpMessage='Log type: traffic, threat, system, config, url, etc.')]
+      [String] $LogType,
+      [parameter(ParameterSetName='Log-Submit',HelpMessage='Log filter, same syntax as the web interface Monitor tab')]
+      [String] $Query,
+      [parameter(ParameterSetName='Log-Submit',HelpMessage='Number of logs to retrieve. PAN-OS default is 20, maximum is 5000')]
+      [ValidateRange(1,5000)]
+      [Int] $NLogs,
+      [parameter(ParameterSetName='Log-Submit',HelpMessage='Number of logs to skip. PAN-OS default is 0')]
+      [ValidateRange(0,[Int]::MaxValue)]
+      [Int] $Skip,
+      [parameter(ParameterSetName='Log-Submit',HelpMessage='Log order: backward (newest first, PAN-OS default) or forward (oldest first)')]
+      [ValidateSet('backward','forward')]
+      [String] $Dir,
+      [parameter(Mandatory=$true,ParameterSetName='Log-Get',HelpMessage='Log query job ID')]
+      [parameter(Mandatory=$true,ParameterSetName='Log-Finish',HelpMessage='Log query job ID')]
+      [Int] $JobId,
       # TimeoutSec valid in all ParameterSets with default value
       [parameter(HelpMessage='Max duration of a connection from setup through teardown')]
       [Int] $TimeoutSec = 45
@@ -407,6 +448,48 @@ Invoke-PanXApi -Device $Device -Import -Category certificate -File "C:\path\to\c
             } # end ParameterSetName Import-Cert-Key
          } # End API type=import
 
+         # API type=log
+         elseif ($PSCmdlet.ParameterSetName -like 'Log-*') {
+            $PanApiType = 'log'
+            $InvokeParams = [ordered]@{
+               'Method' = 'Post';
+               'Uri' = $('{0}://{1}:{2}/api' -f `
+                  $DeviceCur.Protocol,
+                  $DeviceCur.Name,
+                  $DeviceCur.Port
+               ) # Uri sub-expression
+            } # InvokeParams hash table
+            $Body = [ordered]@{
+               'type' = $PanApiType
+            }
+            # Submit a new log query job. Response includes the job ID.
+            if($PSCmdlet.ParameterSetName -eq 'Log-Submit') {
+               Write-Verbose ('{0}: Device: {1} type=log log-type={2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$PSBoundParameters.LogType)
+               $Body.Add('log-type', $PSBoundParameters.LogType)
+               # Optional. When omitted, PAN-OS defaults apply.
+               if($PSBoundParameters.Query) { $Body.Add('query', $PSBoundParameters.Query) }
+               if($PSBoundParameters.ContainsKey('NLogs')) { $Body.Add('nlogs', $PSBoundParameters.NLogs) }
+               if($PSBoundParameters.ContainsKey('Skip')) { $Body.Add('skip', $PSBoundParameters.Skip) }
+               if($PSBoundParameters.Dir) { $Body.Add('dir', $PSBoundParameters.Dir) }
+            }
+            # Check status of an existing log query job. Response includes the logs when the job status is FIN
+            elseif($PSCmdlet.ParameterSetName -eq 'Log-Get') {
+               Write-Verbose ('{0}: Device: {1} type=log action=get job-id={2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$PSBoundParameters.JobId)
+               $Body.Add('action', 'get')
+               $Body.Add('job-id', $PSBoundParameters.JobId)
+            }
+            # Stop an existing log query job
+            elseif($PSCmdlet.ParameterSetName -eq 'Log-Finish') {
+               Write-Verbose ('{0}: Device: {1} type=log action=finish job-id={2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$PSBoundParameters.JobId)
+               $Body.Add('action', 'finish')
+               $Body.Add('job-id', $PSBoundParameters.JobId)
+            }
+            $Body.Add('key', $(New-Object -TypeName PSCredential -ArgumentList 'user',$DeviceCur.Key).GetNetworkCredential().Password)
+            # Add the completed Body
+            $InvokeParams.Add('Body', $Body)
+         } # End API type=log
+
+         # Make the call to the device
          if($PSCmdlet.ShouldProcess($DeviceCur.Name,'PAN-OS XML-API call')) {
             # Invoke-WebRequest is preferred over Invoke-RestMethod. In PowerShell 5.1, Invoke-RestMethod does not make HTTP response
             # *headers* available. Remedied in PowerShell 6+ with -ResponseHeadersVariable, but PowerShell 5.1 compatibility is needed for now

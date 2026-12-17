@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.6.0 2026-12-16
+
+### Added
+
+- `Get-PanLog` cmdlet to retrieve logs (traffic, threat, url, system, config, and more) from NGFW and Panorama.
+  - `-Filter` uses the same filter syntax as the web interface Monitor tab. `-After`, `-Before`, and `-Last` are a convenience for time filtering and are converted to the device's time zone.
+  - Logs are generic objects with the native PAN-OS field names as properties (`src`, `dst`, `app`, `rule`, etc.) and type names `PanLog.Traffic`, `PanLog.Threat`, etc. Whatever fields a PAN-OS version returns are available, no per log type mapping within PowerPAN.
+  - PowerPAN adds `TimeGenerated` and `TimeReceived` as `[DateTimeOffset]`, along with `LogId` and `Device`.
+  - PAN-OS omits empty fields from individual logs. Logs returned together (per device, per 5000 logs) are given the same properties, `$null` where empty, so that `Export-Csv` and friends see every column.
+  - `-Count` defaults to 100. PAN-OS returns at most 5000 logs per query, larger requests are paged automatically.
+  - Waits for the PAN-OS log query job by default. `-NoWait` returns a `[PanLogJob]` that can be piped back to `Get-PanLog` later.
+  - If interrupted while waiting, the log query job is stopped on the device.
+- `Invoke-PanXApi` support for XML-API `type=log` with `-Log -LogType` (submit), `-Log -Get -JobId` (status/retrieve), and `-Log -Finish -JobId` (stop).
+- Internal `GetPanTimeZone` helper for determining a device's time zone. Existing cmdlets (`Get-PanJob`, `Invoke-PanSoftware`) have not been migrated to it yet.
+
 ## 0.5.6 2025-08-27
 
 ### Changed

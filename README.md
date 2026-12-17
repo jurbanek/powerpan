@@ -20,6 +20,7 @@ PowerPAN is a **PowerShell module** for the Palo Alto Networks NGFW & Panorama
   - `Invoke-PanSoftware` for PAN-OS operating system information, check, download, delete, and install.
   - `Invoke-PanHaState` to view and change high-availability *operational/runtime* state.
   - `Job` cmdlet to retrieve and view jobs (tasks)
+  - `Get-PanLog` to retrieve logs (traffic, threat, url, system, config, and more) from NGFW and Panorama
   - `RegisteredIp` cmdlets to add registered-ip's and tag those IP's for use with Dynamic Address Groups (DAG)
   - `PanDeviceDb` and `PanDevice` cmdlets for managing the persistent secure storage of device credentials between PowerShell sessions
 
@@ -285,6 +286,62 @@ Get-PanDevice fw.lab.local | Remove-PanRegisteredIp -Tag 'ThisTag'
 Get-PanDevice fw.lab.local | Remove-PanRegisteredIp -Ip '1.1.1.1' -Tag 'ThisTag'
 ```
 
+### Logs
+
+- `Get-PanLog` retrieves logs from a NGFW or Panorama. Traffic logs by default, select others with `-Type` (`threat`, `url`, `system`, `config`, `globalprotect`, `decryption`, etc.)
+- `-Filter` is the same filter syntax as the web interface Monitor tab. Build the filter in the GUI, paste it into `-Filter`
+- Newest logs first, just like the GUI. `-Oldest` to reverse
+- 100 logs by default. Use `-Count` for more (or less). PAN-OS returns at most 5000 logs per query, `Get-PanLog` submits as many queries as needed
+
+```powershell
+# 100 most recent traffic logs
+Get-PanDevice fw.lab.local | Get-PanLog
+
+# Threat logs from the last hour. -Last is a TimeSpan, "00:15:00" is 15 minutes, "1.00:00:00" is one day
+Get-PanDevice fw.lab.local | Get-PanLog -Type threat -Last "01:00:00"
+
+# Filter remotely with -Filter, same syntax as the GUI
+$D = Get-PanDevice fw.lab.local
+Get-PanLog -Device $D -Filter "(addr.src in 10.0.0.0/8) and (app eq ssl) and (action neq allow)" -Count 500
+
+# Specific time range, oldest first. Times are converted to the firewall's time zone for you
+Get-PanLog -Device $D -Type system -After "2025-03-24 08:00" -Before "2025-03-24 17:00" -Oldest
+
+# Top 10 applications over the last day
+Get-PanLog -Device $D -Last "1.00:00:00" -Count 20000 |
+  Group-Object app | Sort-Object Count -Descending | Select-Object -First 10 Count,Name
+```
+
+Logs are returned as objects with the *native* PAN-OS field names as properties (`src`, `dst`, `sport`, `dport`, `app`, `action`, `rule`, etc.), exactly as returned by the XML-API. Log fields differ for every log type and change between PAN-OS versions, so whatever your PAN-OS version returns is what you get. Use `Format-List *` on a log to see everything available.
+
+PAN-OS leaves empty fields out of a log entirely (a config log for a commit has no `path`, a traffic log without a user mapping has no `srcuser`). `Get-PanLog` evens this out so logs returned together have the same properties, blank where empty, and `Export-Csv` gets all of its columns. A field that is empty on *every* log returned will not be present. See `help Get-PanLog -Full` for details.
+
+PowerPAN adds a few properties (in PascalCase to tell them apart):
+
+| Property        | Description |
+|-----------------|-------------|
+| `TimeGenerated` | `[DateTimeOffset]` of `time_generated`. PAN-OS returns log times in the firewall's local time without a time zone. This one is comparable across firewalls and to your own clock |
+| `TimeReceived`  | `[DateTimeOffset]` of `receive_time` |
+| `LogId`         | PAN-OS log ID |
+| `Device`        | `[PanDevice]` the log was retrieved from |
+
+```powershell
+# Further filter locally and pick the fields you want
+Get-PanLog -Device $D -Type url -Last "04:00:00" -Count 5000 |
+  Where-Object { $_.action -like 'block*' } |
+    Select-Object TimeGenerated,src,srcuser,category,misc
+```
+
+PAN-OS log retrieval is asynchronous (a log query job runs on the firewall). `Get-PanLog` waits for the job and returns the logs. For long running queries, use `-NoWait` to get a `PanLogJob` back immediately and retrieve the logs later.
+
+```powershell
+$Q = Get-PanDevice panorama.lab.local | Get-PanLog -Filter "(rule eq 'Legacy-Any')" -Count 5000 -NoWait
+# Come back later. A log query job can be retrieved once
+$Log = $Q | Get-PanLog
+```
+
+On Panorama, scope to specific firewalls within `-Filter`, like `(serial eq 0123456789)` or `(device_name eq 'fw01')`.
+
 ### Jobs / Tasks
 
 ```powershell
@@ -422,6 +479,9 @@ Invoke-PanXApi -Device $Device -Config -Get -XPath "/config/devices/entry[@name=
 | Version       | `Invoke-PanXApi <...> -Version`   | Easy way to test API,, but consider `Test-PanDevice` |
 | Commit        | `Invoke-PanXApi <...> -Commit`   | Commit, but consider `Invoke-PanCommit` |
 | Operational   | `Invoke-PanXApi <...> -Op -Cmd '<show><system><info></info></system></show>'` | Operational (exec CLI commands). Not all are valid |
+| Log (submit)  | `Invoke-PanXApi <...> -Log -LogType traffic [-Query ...] [-NLogs ...] [-Skip ...] [-Dir ...]` | Submit log query job, but consider `Get-PanLog` |
+| Log (get)     | `Invoke-PanXApi <...> -Log -Get -JobId 18` | Job status, includes the logs when job is finished |
+| Log (finish)  | `Invoke-PanXApi <...> -Log -Finish -JobId 18` | Stop a log query job |
 | User-ID       | `Invoke-PanXApi <...> -Uid -Cmd '<uid-message>...</uid-message>'`   | User-ID operations. Registered-IP operations also use this type |
 | Keypair       | `Invoke-PanXApi <...> -Import -Category keypair -File 'C:/path/to/cert.p12' -CertName 'gp-acme-com' -CertFormat 'pkcs12' -CertPassphrase 'asdf1234'`| Certificate with private key |
 | Certificate   | `Invoke-PanXApi <...> -Import -Category certificate -File 'C:/path/to/cert.cer' -CertName 'ACME-Intermediate' -CertFormat 'pem' -CertPassphrase 'asdf1234'`| Certificate without private key |

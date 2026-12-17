@@ -12,7 +12,7 @@
 RootModule = 'PowerPAN.psm1'
 
 # Version number of this module.
-ModuleVersion = '0.5.6'
+ModuleVersion = '0.6.0'
 
 # Supported PSEditions
 # CompatiblePSEditions = @()
@@ -67,7 +67,8 @@ FormatsToProcess = 'Format/PanAddress.Format.ps1xml',
                'Format/PanAddressGroup.Format.ps1xml', 
                'Format/PanDevice.Format.ps1xml', 
                'Format/PanDynamicAddressGroup.Format.ps1xml', 
-               'Format/PanJob.Format.ps1xml', 'Format/PanResponse.Format.ps1xml', 
+               'Format/PanJob.Format.ps1xml', 'Format/PanLog.Format.ps1xml', 
+               'Format/PanResponse.Format.ps1xml', 
                'Format/PanService.Format.ps1xml', 
                'Format/PanServiceGroup.Format.ps1xml', 
                'Format/PanSoftware.Format.ps1xml', 
@@ -81,7 +82,7 @@ FunctionsToExport = 'Invoke-PanHaState', 'Get-PanJob', 'Add-PanDeviceLabel',
                'Clear-PanDeviceLabelDefault', 'Get-PanDeviceLabelDefault', 
                'Remove-PanDeviceLabel', 'Set-PanDeviceLabelDefault', 
                'Clear-PanLicenseApiKey', 'Get-PanLicenseApiKey', 
-               'Set-PanLicenseApiKey', 'Invoke-PanSoftware', 'Add-PanDevice', 
+               'Set-PanLicenseApiKey', 'Invoke-PanSoftware', 'Get-PanLog', 'Add-PanDevice', 
                'Clear-PanDevice', 'Get-PanDevice', 'Invoke-PanCommit', 'New-PanDevice', 
                'Remove-PanDevice', 'Restart-PanDevice', 'Test-PanDevice', 
                'Update-PanDeviceLocation', 'Add-PanRegisteredIp', 
