@@ -31,7 +31,11 @@ Describe 'Get-PanLog Unit Tests' -Tag 'Unit' {
          $D.Name = 'MyFirewall01'
          $Chicago = [TimeZoneInfo]::FindSystemTimeZoneById('America/Chicago')
 
-         Mock GetPanTimeZone { return [TimeZoneInfo]::FindSystemTimeZoneById('America/Chicago') }
+         # MyFirewall02 is in a different time zone
+         Mock GetPanTimeZone {
+            if($Device.Name -eq 'MyFirewall02') { return [TimeZoneInfo]::FindSystemTimeZoneById('America/Los_Angeles') }
+            return [TimeZoneInfo]::FindSystemTimeZoneById('America/Chicago')
+         }
          Mock Start-Sleep {}
          Mock Write-Progress {}
       }
@@ -42,14 +46,19 @@ Describe 'Get-PanLog Unit Tests' -Tag 'Unit' {
          $script:TestAvailable = 100000
          # When $true, log query jobs never finish
          $script:TestNeverFinish = $false
+         # Name of a device on which submitting a log query fails
+         $script:TestFailDevice = $null
          $script:TestSubmitted = [System.Collections.Generic.List[Hashtable]]@()
          $script:TestFinished = [System.Collections.Generic.List[Int]]@()
          $script:TestJob = @{}
 
          Mock Invoke-PanXApi {
             if($Log -and $LogType) {
+               if($Device.Name -eq $script:TestFailDevice) {
+                  return NewTestResponse -Xml '<response status="error" code="17"><msg><line>Invalid query</line></msg></response>'
+               }
                $JobId = $script:TestSubmitted.Count + 1
-               $script:TestSubmitted.Add(@{ LogType = $LogType; Query = $Query; NLogs = $NLogs; Skip = $Skip; Dir = $Dir })
+               $script:TestSubmitted.Add(@{ Device = $Device.Name; LogType = $LogType; Query = $Query; NLogs = $NLogs; Skip = $Skip; Dir = $Dir })
                $script:TestJob[$JobId] = @{ NLogs = $NLogs; Skip = $Skip }
                return NewTestResponse -Xml ('<response status="success" code="19"><result><msg><line>query job enqueued with jobid {0}</line></msg><job>{0}</job></result></response>' -f $JobId)
             }
@@ -241,26 +250,38 @@ Describe 'Get-PanLog Unit Tests' -Tag 'Unit' {
          }
       }
 
-      Context 'NoWait' {
-         It 'Returns a PanLogJob without retrieving, then retrieves when piped back' {
-            $Q = Get-PanLog -Device $D -Type system -Filter 'severity eq critical' -Count 50 -NoWait
-            # Module classes are not resolvable by name from within Pester's Should -BeOfType
-            $Q.GetType().Name | Should -Be 'PanLogJob'
-            $Q.Id | Should -Be 1
-            $Q.Type | Should -Be 'system'
-            $Q.NLogs | Should -Be 50
-            $Q.Query | Should -Be 'severity eq critical'
-            $Q.Device.Name | Should -Be 'MyFirewall01'
-            Should -Invoke Invoke-PanXApi -Times 1 -Exactly
-            Should -Invoke GetPanTimeZone -Times 0 -Exactly
-
-            $L = @($Q | Get-PanLog)
-            $L.Count | Should -Be 50
-            $L[0].PSTypeNames[0] | Should -BeExactly 'PanLog.System'
+      Context 'Multiple devices' {
+         BeforeAll {
+            $D2 = [PanDevice]::new()
+            $D2.Name = 'MyFirewall02'
          }
-         It 'Rejects more than 5000 logs' {
-            { Get-PanLog -Device $D -Count 5001 -NoWait } | Should -Throw
-            $script:TestSubmitted.Count | Should -Be 0
+         It 'Returns -Count logs per device when given an array' {
+            $L = @(Get-PanLog -Device $D,$D2 -Count 10)
+            $L.Count | Should -Be 20
+            @($L | Where-Object { $_.Device.Name -eq 'MyFirewall01' }).Count | Should -Be 10
+            @($L | Where-Object { $_.Device.Name -eq 'MyFirewall02' }).Count | Should -Be 10
+            # Grouped by device, in the order given
+            $L[0].Device.Name | Should -Be 'MyFirewall01'
+            $L[19].Device.Name | Should -Be 'MyFirewall02'
+         }
+         It 'Returns -Count logs per device when piped' {
+            $L = @($D,$D2 | Get-PanLog -Count 10)
+            $L.Count | Should -Be 20
+            ($L | Group-Object { $_.Device.Name }).Count | Should -Be 2
+            $script:TestSubmitted.Device | Should -Be @('MyFirewall01','MyFirewall02')
+         }
+         It 'Converts -After using the time zone of each device' {
+            # 18:00 UTC in January is 12:00 in America/Chicago and 10:00 in America/Los_Angeles
+            $null = Get-PanLog -Device $D,$D2 -After ([DateTimeOffset]::new(2025,1,1,18,0,0,[TimeSpan]::Zero))
+            $script:TestSubmitted[0].Query | Should -BeExactly "receive_time geq '2025/01/01 12:00:00'"
+            $script:TestSubmitted[1].Query | Should -BeExactly "receive_time geq '2025/01/01 10:00:00'"
+         }
+         It 'Continues with the next device when a device returns an error' {
+            $script:TestFailDevice = 'MyFirewall01'
+            $L = @(Get-PanLog -Device $D,$D2 -Count 10 -ErrorVariable 'E' -ErrorAction SilentlyContinue)
+            $E.Count | Should -BeGreaterThan 0
+            $L.Count | Should -Be 10
+            $L[0].Device.Name | Should -Be 'MyFirewall02'
          }
       }
 

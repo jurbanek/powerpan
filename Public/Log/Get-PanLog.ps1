@@ -7,8 +7,7 @@ Retrieve logs from a NGFW or Panorama. Select the log with -Type and filter with
 web interface Monitor tab. Newest logs are returned first, just like the web interface, unless -Oldest is specified.
 
 PAN-OS log retrieval is asynchronous. A log query job is submitted, the job runs on the device, and logs are retrieved when the
-job is finished. By default, Get-PanLog does all of this and returns the logs. Use -NoWait to return immediately with a
-PanLogJob that can be piped back to Get-PanLog later to retrieve the logs.
+job is finished. Get-PanLog does all of this, waits for the job, and returns the logs.
 .NOTES
 :: At-a-Glance ::
 -Type defaults to traffic
@@ -80,14 +79,21 @@ The *now* upper time bound used when > 5000 count to prevent logs arriving durin
 :: Cleanup ::
 If Get-PanLog is interrupted while waiting (Ctrl-C, or a downstream cmdlet like Select-Object -First), the log query job is
 stopped on the device.
+
+:: Multiple devices ::
+-Device accepts more than one PanDevice, as a parameter or from the pipeline. Devices are queried one after another.
+-Count and -Skip apply to each device. -Count 100 against three devices returns up to 300 logs.
+Logs are returned grouped by device in the order the devices were given. The Device property of each log is the PanDevice the
+log was retrieved from. To interleave logs from several devices by time, pipe to Sort-Object TimeGenerated
+If a device returns an error, the error is displayed and Get-PanLog continues with the next device.
+
+:: Manual control of log query jobs ::
+To submit a log query job and retrieve it later, or to stop one, use Invoke-PanXApi -Log. See help Invoke-PanXApi.
 .INPUTS
 PanDevice[]
    You can pipe a PanDevice to this cmdlet
-PanLogJob[]
-   You can pipe a PanLogJob (from -NoWait) to this cmdlet
 .OUTPUTS
 PSCustomObject (PanLog)
-PanLogJob
 .EXAMPLE
 Get-PanDevice "fw.lab.local" | Get-PanLog
 
@@ -118,42 +124,32 @@ Get-PanDevice "fw.lab.local" | Get-PanLog -Type url -Last "04:00:00" -Count 5000
    Where-Object { $_.action -like 'block*' } | Select-Object TimeGenerated,src,srcuser,category,misc
 
 Further filter locally with Where-Object. Where possible, filter remotely with -Filter. It is much faster.
-.EXAMPLE
-$Q = Get-PanDevice "panorama.lab.local" | Get-PanLog -Type traffic -Filter "(rule eq 'Legacy-Any')" -Count 5000 -NoWait
-# Come back later
-$Log = $Q | Get-PanLog
-
-Submit a long running query, do something else, and retrieve the logs later.
-A log query job can be retrieved once. PAN-OS deletes the job after the logs are retrieved.
 #>
-   [CmdletBinding(DefaultParameterSetName='Device')]
+   # PositionalBinding disabled. With a single parameter set PowerShell would otherwise make every parameter positional
+   [CmdletBinding(PositionalBinding=$false)]
    param(
-      [parameter(Mandatory=$true,ParameterSetName='Device',ValueFromPipeline=$true,HelpMessage='PanDevice from which logs will be retrieved')]
+      [parameter(Mandatory=$true,ValueFromPipeline=$true,HelpMessage='PanDevice from which logs will be retrieved')]
       [PanDevice[]] $Device,
-      [parameter(Mandatory=$true,ParameterSetName='Job',ValueFromPipeline=$true,HelpMessage='PanLogJob (from -NoWait) for which logs will be retrieved')]
-      [PanLogJob[]] $Job,
-      [parameter(ParameterSetName='Device',HelpMessage='Log type. Default is traffic')]
+      [parameter(HelpMessage='Log type. Default is traffic')]
       [ValidateSet('traffic','threat','config','system','hipmatch','globalprotect','wildfire','url','data','corr','corr-detail',
          'corr-categ','userid','auth','gtp','external','iptag','decryption')]
       [String] $Type = 'traffic',
-      [parameter(ParameterSetName='Device',HelpMessage='Log filter, same syntax as the web interface Monitor tab. Filtered remotely (API)')]
+      [parameter(HelpMessage='Log filter, same syntax as the web interface Monitor tab. Filtered remotely (API)')]
       [String] $Filter,
-      [parameter(ParameterSetName='Device',HelpMessage='Logs received at or after this time. Cannot be used with -Last')]
+      [parameter(HelpMessage='Logs received at or after this time. Cannot be used with -Last')]
       [DateTimeOffset] $After,
-      [parameter(ParameterSetName='Device',HelpMessage='Logs received at or before this time. Cannot be used with -Last')]
+      [parameter(HelpMessage='Logs received at or before this time. Cannot be used with -Last')]
       [DateTimeOffset] $Before,
-      [parameter(ParameterSetName='Device',HelpMessage='Logs received within the last TimeSpan. "01:00:00" is one hour. Cannot be used with -After or -Before')]
+      [parameter(HelpMessage='Logs received within the last TimeSpan. "01:00:00" is one hour. Cannot be used with -After or -Before')]
       [TimeSpan] $Last,
-      [parameter(ParameterSetName='Device',HelpMessage='Maximum number of logs to retrieve (per device). Default is 100')]
+      [parameter(HelpMessage='Maximum number of logs to retrieve (per device). Default is 100')]
       [ValidateRange(1,[Int]::MaxValue)]
       [Int] $Count = 100,
-      [parameter(ParameterSetName='Device',HelpMessage='Number of logs to skip. Default is 0')]
+      [parameter(HelpMessage='Number of logs to skip. Default is 0')]
       [ValidateRange(0,[Int]::MaxValue)]
       [Int] $Skip = 0,
-      [parameter(ParameterSetName='Device',HelpMessage='Return oldest logs first. Default is newest first')]
+      [parameter(HelpMessage='Return oldest logs first. Default is newest first')]
       [Switch] $Oldest,
-      [parameter(ParameterSetName='Device',HelpMessage='Submit the log query and return a PanLogJob without waiting for the logs')]
-      [Switch] $NoWait,
       [parameter(HelpMessage='Maximum seconds to wait for each log query job to finish. Default is 300')]
       [ValidateRange(1,[Int]::MaxValue)]
       [Int] $TimeoutSec = 300
@@ -181,10 +177,6 @@ A log query job can be retrieved once. PAN-OS deletes the job after the logs are
       if($PSBoundParameters.ContainsKey('After') -and $PSBoundParameters.ContainsKey('Before') -and $After -gt $Before) {
          Write-Error ('{0}: -After is later than -Before' -f $MyInvocation.MyCommand.Name) -ErrorAction Stop
       }
-      # A log query job is limited to the PAN-OS maximum. Paging requires waiting for each job.
-      if($NoWait.IsPresent -and $Count -gt $NLogsMax) {
-         Write-Error ('{0}: -NoWait supports a maximum -Count of {1}' -f $MyInvocation.MyCommand.Name,$NLogsMax) -ErrorAction Stop
-      }
 
       # "Now" for -Last and for paging upper bound. Determined once so that every device gets the same window.
       $Now = [DateTimeOffset]::Now
@@ -194,131 +186,96 @@ A log query job can be retrieved once. PAN-OS deletes the job after the logs are
       # Device TimeZoneInfo is needed for
       #  - Converting -After, -Before, -Last, and paging upper bound to device local time for the query
       #  - Building DateTimeOffset properties on the logs returned
-      # Cache by device name to avoid retrieving more than once per device (several PanLogJob for the same device)
+      # Cache by device name to avoid retrieving more than once per device (same device piped more than once)
       $TimeZoneCache = @{}
    } # Begin Block
 
    Process {
-      # Job ParameterSetName. Retrieve logs for existing log query job(s)
-      if($PSCmdlet.ParameterSetName -eq 'Job') {
-         foreach($JobCur in $PSBoundParameters.Job) {
-            Write-Verbose ('{0}: Device: {1} JobId: {2} Type: {3}' -f $MyInvocation.MyCommand.Name,$JobCur.Device.Name,$JobCur.Id,$JobCur.Type)
-            if(-not $TimeZoneCache.ContainsKey($JobCur.Device.Name)) {
-               $TimeZoneCache.Add($JobCur.Device.Name, (GetPanTimeZone -Device $JobCur.Device))
+      foreach($DeviceCur in $PSBoundParameters.Device) {
+         Write-Verbose ('{0}: Device: {1} Type: {2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$Type)
+
+         # More than one log query job is needed and logs are newest first. See NOTES on paging
+         $PageUpperBound = ($Count -gt $NLogsMax) -and (-not $Oldest.IsPresent) -and (-not $PSBoundParameters.ContainsKey('Before'))
+
+         if(-not $TimeZoneCache.ContainsKey($DeviceCur.Name)) {
+            $TimeZoneCache.Add($DeviceCur.Name, (GetPanTimeZone -Device $DeviceCur))
+         }
+         $TimeZoneInfo = $TimeZoneCache[$DeviceCur.Name]
+
+         # Build the API query. User's -Filter, if any, is wrapped in parentheses and and'ed with time filters, if any
+         $QueryPart = [System.Collections.Generic.List[String]]@()
+         if($Filter) {
+            $QueryPart.Add($Filter)
+         }
+         if($PSBoundParameters.ContainsKey('After')) {
+            $QueryPart.Add("receive_time geq '{0}'" -f [TimeZoneInfo]::ConvertTime($After,$TimeZoneInfo).ToString($TimeFormat,$Culture))
+         }
+         if($PSBoundParameters.ContainsKey('Last')) {
+            $QueryPart.Add("receive_time geq '{0}'" -f [TimeZoneInfo]::ConvertTime($Now.Subtract($Last),$TimeZoneInfo).ToString($TimeFormat,$Culture))
+         }
+         if($PSBoundParameters.ContainsKey('Before')) {
+            $QueryPart.Add("receive_time leq '{0}'" -f [TimeZoneInfo]::ConvertTime($Before,$TimeZoneInfo).ToString($TimeFormat,$Culture))
+         }
+         elseif($PageUpperBound) {
+            $QueryPart.Add("receive_time leq '{0}'" -f [TimeZoneInfo]::ConvertTime($Now,$TimeZoneInfo).ToString($TimeFormat,$Culture))
+         }
+         # A lone part (the user's -Filter or a single time filter) is sent as-is
+         if($QueryPart.Count -gt 1) {
+            $QueryCur = ($QueryPart | ForEach-Object { '({0})' -f $_ }) -join ' and '
+         }
+         else {
+            $QueryCur = [String]$QueryPart[0]
+         }
+
+         # One log query job per page of up to PAN-OS maximum logs
+         $Remaining = $Count
+         $SkipCur = $Skip
+         while($Remaining -gt 0) {
+            $NLogs = [Math]::Min($Remaining,$NLogsMax)
+            $InvokeParams = @{
+               'Device' = $DeviceCur
+               'Log' = $true
+               'LogType' = $Type
+               'NLogs' = $NLogs
+               'Skip' = $SkipCur
             }
-            $R = WaitPanLogJob -Device $JobCur.Device -JobId $JobCur.Id -TimeoutSec $TimeoutSec
-            if($R) {
-               NewPanLog -Response $R -Device $JobCur.Device -Type $JobCur.Type -TimeZoneInfo $TimeZoneCache[$JobCur.Device.Name]
+            if($QueryCur) { $InvokeParams.Add('Query',$QueryCur) }
+            if($Dir -ne 'backward') { $InvokeParams.Add('Dir',$Dir) }
+            # Same query on every page. Included each time to show exactly what is submitted
+            Write-Verbose ('{0}: Device: {1} Submit NLogs: {2} Skip: {3} Dir: {4} Query: {5}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$NLogs,$SkipCur,$Dir,$QueryCur)
+
+            $R = Invoke-PanXApi @InvokeParams
+            $JobId = 0
+            if($R.Status -ne 'success' -or -not [Int]::TryParse($R.Response.result.job,[ref]$JobId)) {
+               Write-Error ('Device: {0} Submitting log query not successful Status: {1} Code: {2} Message: {3}' -f $DeviceCur.Name,$R.Status,$R.Code,$R.Message)
+               # Nothing more to be done for this DeviceCur
+               break
             }
-         } # foreach Job
-      } # ParameterSetName
+            Write-Verbose ('{0}: Device: {1} JobId: {2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$JobId)
 
-      # Device ParameterSetName. Submit new log query job(s)
-      else {
-         foreach($DeviceCur in $PSBoundParameters.Device) {
-            Write-Verbose ('{0}: Device: {1} Type: {2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$Type)
-
-            # More than one log query job is needed and logs are newest first. See NOTES on paging
-            $PageUpperBound = ($Count -gt $NLogsMax) -and (-not $Oldest.IsPresent) -and (-not $PSBoundParameters.ContainsKey('Before'))
-            $TimeFilter = $PSBoundParameters.ContainsKey('After') -or $PSBoundParameters.ContainsKey('Before') -or $PSBoundParameters.ContainsKey('Last') -or $PageUpperBound
-
-            # With -NoWait and no time related filtering, time zone is not needed until the logs are retrieved later
-            if($TimeFilter -or -not $NoWait.IsPresent) {
-               if(-not $TimeZoneCache.ContainsKey($DeviceCur.Name)) {
-                  $TimeZoneCache.Add($DeviceCur.Name, (GetPanTimeZone -Device $DeviceCur))
-               }
-               $TimeZoneInfo = $TimeZoneCache[$DeviceCur.Name]
+            # Wait for the job to finish. On error or timeout nothing is returned (error already written)
+            $R = WaitPanLogJob -Device $DeviceCur -JobId $JobId -TimeoutSec $TimeoutSec
+            if(-not $R) {
+               break
             }
 
-            # Build the API query. User's -Filter, if any, is wrapped in parentheses and and'ed with time filters, if any
-            $QueryPart = [System.Collections.Generic.List[String]]@()
-            if($Filter) {
-               $QueryPart.Add($Filter)
-            }
-            if($PSBoundParameters.ContainsKey('After')) {
-               $QueryPart.Add("receive_time geq '{0}'" -f [TimeZoneInfo]::ConvertTime($After,$TimeZoneInfo).ToString($TimeFormat,$Culture))
-            }
-            if($PSBoundParameters.ContainsKey('Last')) {
-               $QueryPart.Add("receive_time geq '{0}'" -f [TimeZoneInfo]::ConvertTime($Now.Subtract($Last),$TimeZoneInfo).ToString($TimeFormat,$Culture))
-            }
-            if($PSBoundParameters.ContainsKey('Before')) {
-               $QueryPart.Add("receive_time leq '{0}'" -f [TimeZoneInfo]::ConvertTime($Before,$TimeZoneInfo).ToString($TimeFormat,$Culture))
-            }
-            elseif($PageUpperBound) {
-               $QueryPart.Add("receive_time leq '{0}'" -f [TimeZoneInfo]::ConvertTime($Now,$TimeZoneInfo).ToString($TimeFormat,$Culture))
-            }
-            # A lone part (the user's -Filter or a single time filter) is sent as-is
-            if($QueryPart.Count -gt 1) {
-               $QueryCur = ($QueryPart | ForEach-Object { '({0})' -f $_ }) -join ' and '
-            }
-            else {
-               $QueryCur = [String]$QueryPart[0]
-            }
+            # Number of logs in this page. GetAttribute() as dot notation .count collides with PowerShell's own Count
+            $PageCount = 0
+            $XLogs = $R.Response.SelectSingleNode('result/log/logs')
+            if($XLogs) { $null = [Int]::TryParse($XLogs.GetAttribute('count'),[ref]$PageCount) }
+            Write-Verbose ('{0}: Device: {1} JobId: {2} Log count: {3}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$JobId,$PageCount)
 
-            # One log query job per page of up to PAN-OS maximum logs
-            $Remaining = $Count
-            $SkipCur = $Skip
-            while($Remaining -gt 0) {
-               $NLogs = [Math]::Min($Remaining,$NLogsMax)
-               $InvokeParams = @{
-                  'Device' = $DeviceCur
-                  'Log' = $true
-                  'LogType' = $Type
-                  'NLogs' = $NLogs
-                  'Skip' = $SkipCur
-               }
-               if($QueryCur) { $InvokeParams.Add('Query',$QueryCur) }
-               if($Dir -ne 'backward') { $InvokeParams.Add('Dir',$Dir) }
-               # Same query on every page. Included each time to show exactly what is submitted
-               Write-Verbose ('{0}: Device: {1} Submit NLogs: {2} Skip: {3} Dir: {4} Query: {5}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$NLogs,$SkipCur,$Dir,$QueryCur)
+            # Send logs to pipeline immediately (fast update for users, and no need to hold thousands of logs)
+            NewPanLog -Response $R -Device $DeviceCur -Type $Type -TimeZoneInfo $TimeZoneInfo
 
-               $R = Invoke-PanXApi @InvokeParams
-               $JobId = 0
-               if($R.Status -ne 'success' -or -not [Int]::TryParse($R.Response.result.job,[ref]$JobId)) {
-                  Write-Error ('Device: {0} Submitting log query not successful Status: {1} Code: {2} Message: {3}' -f $DeviceCur.Name,$R.Status,$R.Code,$R.Message)
-                  # Nothing more to be done for this DeviceCur
-                  break
-               }
-               Write-Verbose ('{0}: Device: {1} JobId: {2}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$JobId)
-
-               # -NoWait. Send a PanLogJob down the pipeline and move on. Begin block ensures a single page
-               if($NoWait.IsPresent) {
-                  $JobNew = [PanLogJob]::new()
-                  $JobNew.Id = $JobId
-                  $JobNew.Type = $Type
-                  $JobNew.Query = $QueryCur
-                  $JobNew.NLogs = $NLogs
-                  $JobNew.Skip = $SkipCur
-                  $JobNew.Direction = $Dir
-                  $JobNew.Device = $DeviceCur
-                  $JobNew
-                  break
-               }
-
-               # Wait for the job to finish. On error or timeout nothing is returned (error already written)
-               $R = WaitPanLogJob -Device $DeviceCur -JobId $JobId -TimeoutSec $TimeoutSec
-               if(-not $R) {
-                  break
-               }
-
-               # Number of logs in this page. GetAttribute() as dot notation .count collides with PowerShell's own Count
-               $PageCount = 0
-               $XLogs = $R.Response.SelectSingleNode('result/log/logs')
-               if($XLogs) { $null = [Int]::TryParse($XLogs.GetAttribute('count'),[ref]$PageCount) }
-               Write-Verbose ('{0}: Device: {1} JobId: {2} Log count: {3}' -f $MyInvocation.MyCommand.Name,$DeviceCur.Name,$JobId,$PageCount)
-
-               # Send logs to pipeline immediately (fast update for users, and no need to hold thousands of logs)
-               NewPanLog -Response $R -Device $DeviceCur -Type $Type -TimeZoneInfo $TimeZoneInfo
-
-               # A short page means there are no more logs matching the query
-               if($PageCount -lt $NLogs) {
-                  break
-               }
-               $Remaining -= $PageCount
-               $SkipCur += $PageCount
-            } # while Remaining
-         } # foreach Device
-      } # ParameterSetName
+            # A short page means there are no more logs matching the query
+            if($PageCount -lt $NLogs) {
+               break
+            }
+            $Remaining -= $PageCount
+            $SkipCur += $PageCount
+         } # while Remaining
+      } # foreach Device
    } # Process block
    End {
    } # End block

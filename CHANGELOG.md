@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
   - PowerPAN adds `TimeGenerated` and `TimeReceived` as `[DateTimeOffset]`, along with `LogId` and `Device`.
   - PAN-OS omits empty fields from individual logs. Logs returned together (per device, per 5000 logs) are given the same properties, `$null` where empty, so that `Export-Csv` and friends see every column.
   - `-Count` defaults to 100. PAN-OS returns at most 5000 logs per query, larger requests are paged automatically.
-  - Waits for the PAN-OS log query job by default. `-NoWait` returns a `[PanLogJob]` that can be piped back to `Get-PanLog` later.
+  - PAN-OS log retrieval is asynchronous. `Get-PanLog` submits the log query job, waits for it, and returns the logs.
   - If interrupted while waiting, the log query job is stopped on the device.
 - `Invoke-PanXApi` support for XML-API `type=log` with `-Log -LogType` (submit), `-Log -Get -JobId` (status/retrieve), and `-Log -Finish -JobId` (stop).
 - Internal `GetPanTimeZone` helper for determining a device's time zone. Existing cmdlets (`Get-PanJob`, `Invoke-PanSoftware`) have not been migrated to it yet.

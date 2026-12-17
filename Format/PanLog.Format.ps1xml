@@ -187,35 +187,5 @@
             </TableRowEntries>
          </TableControl>
       </View>
-      <View>
-         <Name>PanLogJobTable</Name>
-         <ViewSelectedBy>
-            <TypeName>PanLogJob</TypeName>
-         </ViewSelectedBy>
-         <TableControl>
-            <TableHeaders>
-               <TableColumnHeader/>
-               <TableColumnHeader/>
-               <TableColumnHeader/>
-               <TableColumnHeader/>
-               <TableColumnHeader/>
-               <TableColumnHeader/>
-               <TableColumnHeader/>
-            </TableHeaders>
-            <TableRowEntries>
-               <TableRowEntry>
-                  <TableColumnItems>
-                     <TableColumnItem><PropertyName>Id</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>Type</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>NLogs</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>Skip</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>Direction</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>Query</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
-                  </TableColumnItems>
-               </TableRowEntry>
-            </TableRowEntries>
-         </TableControl>
-      </View>
    </ViewDefinitions>
 </Configuration>

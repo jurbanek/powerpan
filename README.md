@@ -332,13 +332,9 @@ Get-PanLog -Device $D -Type url -Last "04:00:00" -Count 5000 |
     Select-Object TimeGenerated,src,srcuser,category,misc
 ```
 
-PAN-OS log retrieval is asynchronous (a log query job runs on the firewall). `Get-PanLog` waits for the job and returns the logs. For long running queries, use `-NoWait` to get a `PanLogJob` back immediately and retrieve the logs later.
+PAN-OS log retrieval is asynchronous (a log query job runs on the firewall). `Get-PanLog` submits the job, waits for it, and returns the logs. If interrupted with Ctrl-C while waiting, the job is stopped on the firewall.
 
-```powershell
-$Q = Get-PanDevice panorama.lab.local | Get-PanLog -Filter "(rule eq 'Legacy-Any')" -Count 5000 -NoWait
-# Come back later. A log query job can be retrieved once
-$Log = $Q | Get-PanLog
-```
+`-Device` accepts multiple devices (`Get-PanDevice -All | Get-PanLog`). Devices are queried one after another and `-Count` applies to each device. Each log's `Device` property is the device it came from.
 
 On Panorama, scope to specific firewalls within `-Filter`, like `(serial eq 0123456789)` or `(device_name eq 'fw01')`.
 
