@@ -29,6 +29,118 @@ A few PascalCase properties are added by PowerPAN:
 
 Each log has type names PanLog.<Type> (PanLog.Traffic, PanLog.Threat, etc.) and PanLog.
 
+:: Web interface column names ::
+Table output shows the same columns, in the same order, as the web interface Monitor tab does by default, with Device added.
+Column headers are the property names so that what is displayed is what is typed in Select-Object, Where-Object, Sort-Object.
+The property names come from PAN-OS and several differ from the web interface column labels.
+   Web interface             Property               Note
+   -------------             --------               ----
+   Receive Time              TimeReceived           PowerPAN added, from receive_time
+   Generated Time            TimeGenerated          PowerPAN added, from time_generated
+   Type                      subtype                type is the log type itself: TRAFFIC, THREAT, SYSTEM
+   From Zone                 from
+   To Zone                   to
+   Source                    src
+   Source User               srcuser
+   Destination               dst
+   To Port                   dport
+   Application               app
+   Action                    action
+   Rule                      rule
+   Session End Reason        session_end_reason
+   Bytes                     bytes
+   Threat ID/Name            threatid               the name. Numeric ID is tid
+   Severity                  severity
+   File Name                 misc                   threat, wildfire, and data logs
+   URL                       misc                   threat and url logs
+   Category                  category
+   URL Category List         url_category_list
+   Verdict                   category               wildfire logs
+   File Type                 filetype               wildfire logs
+   Sender Address            sender                 wildfire logs
+   Recipient Address         recipient              wildfire logs
+   Source IPv4               src                    hipmatch logs
+   Source IPv6               srcipv6                hipmatch logs
+   Machine Name              machinename            hipmatch logs
+   Operating System          os                     hipmatch logs
+   HIP                       matchname              hipmatch logs
+   HIP Type                  matchtype              hipmatch logs
+   Portal/Gateway            portal                 globalprotect logs
+   Status                    status                 globalprotect logs
+   Stage                     stage                  globalprotect logs
+   Source Region             srcregion              globalprotect logs
+   Host Name                 machinename            globalprotect logs
+   Public IPv4               public_ip              globalprotect logs
+   Public IPv6               public_ipv6            globalprotect logs
+   Host ID                   hostid                 globalprotect logs
+   Auth Method               auth_method            globalprotect logs
+   Error                     error                  globalprotect and decryption logs
+   Virtual System            vsys
+   IP-Address                ip                     iptag logs
+   IP Subnet/Range           ip_subnet_range        iptag logs
+   Tag                       tag_name               iptag logs
+   Event                     event_id               iptag logs
+   Timeout                   timeout                iptag logs
+   Source Name               datasourcename         iptag logs
+   Source Type               datasource_type        iptag logs
+   IP                        ip                     userid logs
+   User                      user                   userid logs
+   Timeout                   timeout                userid logs
+   Data Source               datasource             userid logs
+   Source Name               datasourcename         userid logs
+   Source Type               datasourcetype         userid logs
+   Factor Completion Time    factorcompletiontime   userid logs
+   Factor Number             factorno               userid logs
+   User Provided by Source   userbysource           userid logs
+   Policy Name               policy_name            decryption logs. The decryption rule, rule is the security rule
+   Proxy Type                proxy_type             decryption logs
+   Root Common Name          root_cn                decryption logs
+   Root Status               root_status            decryption logs
+   Subject Common Name       cn                     decryption logs
+   Issuer Common Name        issuer_cn              decryption logs
+   Certificate Start Date    notbefore              decryption logs
+   Certificate End Date      notafter               decryption logs
+   Server Name Indication    sni                    decryption logs
+   TLS Version               tls_version            decryption logs
+   Certificate Serial Number cert_serial            decryption logs
+   Certificate Fingerprint   fingerprint            decryption logs
+   Error Index               err_index              decryption logs
+   Certificate Key Size      cert_size              decryption logs
+   Tunnel ID                 tunnelid               tunnel logs
+   Monitor Tag               monitortag             tunnel logs
+   Session ID                sessionid
+   Security Rule             rule                   tunnel logs
+   Tunnel Inspection Rule    tunnel_insp_rule       tunnel logs
+   Parent Session Id         parent_session_id      tunnel logs
+   Destination User          dstuser
+   Admin                     admin                  alarm logs
+   Source Port               sport                  alarm logs
+   Destination Port          dport                  alarm logs
+   Rule Group                rulegroup              alarm logs
+   Acknowledging Admin       ack_admin              alarm logs
+   Time Acknowledged         time_acknowledged      alarm logs
+   IP Address                ip                     auth logs
+   Normalized User           normalize_user         auth logs
+   Type                      clienttype             auth logs
+   Proxy Auth Method         subtype                auth logs
+   Rule                      authpolicy             auth logs. The authentication policy rule
+   Event                     event                  auth logs
+   Event                     eventid                system and globalprotect logs
+   Object                    object                 system logs
+   Description               opaque                 system and alarm logs
+   Administrator             admin                  config logs
+   Host                      host                   config logs
+   Client                    client                 config logs
+   Command                   cmd                    config logs
+   Result                    result                 config logs
+   Configuration Path        path                   config logs
+   Full Path                 full-path              config logs
+   Before Change             before-change-preview  config logs
+   After Change              after-change-preview   config logs
+   Sequence Number           seqno                  config logs
+Property names containing a hyphen must be quoted when typed: $_.'full-path'   Select-Object 'full-path'
+Table output is a selection. Every log has many more properties, see them with Format-List *
+
 :: Empty fields ::
 PAN-OS leaves a field out of a log entirely when the field is empty. Examples: a config log for a commit has no "path", a
 traffic log has no "srcuser" when the source has no user mapping.
@@ -131,8 +243,8 @@ Further filter locally with Where-Object. Where possible, filter remotely with -
       [parameter(Mandatory=$true,ValueFromPipeline=$true,HelpMessage='PanDevice from which logs will be retrieved')]
       [PanDevice[]] $Device,
       [parameter(HelpMessage='Log type. Default is traffic')]
-      [ValidateSet('traffic','threat','config','system','hipmatch','globalprotect','wildfire','url','data','corr','corr-detail',
-         'corr-categ','userid','auth','gtp','external','iptag','decryption')]
+      [ValidateSet('traffic','threat','url','wildfire','data','hipmatch','globalprotect','iptag','userid','decryption','tunnel',
+         'config','system','alarm','auth','corr','corr-detail','corr-categ','gtp','external')]
       [String] $Type = 'traffic',
       [parameter(HelpMessage='Log filter, same syntax as the web interface Monitor tab. Filtered remotely (API)')]
       [String] $Filter,

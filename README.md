@@ -325,6 +325,10 @@ PowerPAN adds a few properties (in PascalCase to tell them apart):
 | `LogId`         | PAN-OS log ID |
 | `Device`        | `[PanDevice]` the log was retrieved from |
 
+Table output shows the same columns, in the same order, as the web interface Monitor tab does by default (with `Device` added). Column headers are the property names, so what is displayed is what you type in `Select-Object`, `Where-Object`, and `Sort-Object`. The property names come from PAN-OS and several differ from the web interface labels. `Get-Help Get-PanLog -Full` lists which web interface column is which property.
+
+Property names containing a hyphen must be quoted when typed: `$_.'full-path'` or `Select-Object 'full-path'`.
+
 ```powershell
 # Further filter locally and pick the fields you want
 Get-PanLog -Device $D -Type url -Last "04:00:00" -Count 5000 |

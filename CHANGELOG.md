@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
   - Logs are generic objects with the native PAN-OS field names as properties (`src`, `dst`, `app`, `rule`, etc.) and type names `PanLog.Traffic`, `PanLog.Threat`, etc. Whatever fields a PAN-OS version returns are available, no per log type mapping within PowerPAN.
   - PowerPAN adds `TimeGenerated` and `TimeReceived` as `[DateTimeOffset]`, along with `LogId` and `Device`.
   - PAN-OS omits empty fields from individual logs. Logs returned together (per device, per 5000 logs) are given the same properties, `$null` where empty, so that `Export-Csv` and friends see every column.
+  - Table output follows the default columns of the web interface Monitor tab for traffic, threat, url, wildfire, data, hipmatch, globalprotect, iptag, userid, decryption, tunnel, alarm, auth, system, and config logs. Column headers are the property names.
   - `-Count` defaults to 100. PAN-OS returns at most 5000 logs per query, larger requests are paged automatically.
   - PAN-OS log retrieval is asynchronous. `Get-PanLog` submits the log query job, waits for it, and returns the logs.
   - If interrupted while waiting, the device is asked to stop the log query job.

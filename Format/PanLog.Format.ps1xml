@@ -1,5 +1,45 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Configuration>
+   <!--
+   Table views follow the default columns, and column order, of the PAN-OS web interface Monitor tab for each log type,
+   with Device added at the end. Column headers are the property names, exactly as they would be typed.
+   Verified against the web interface: Traffic, Threat, URL Filtering, System, Configuration, WildFire Submissions, Data Filtering, HIP Match, GlobalProtect, IP-Tag, User-ID, Decryption, Alarms, Authentication
+   NOT verified, no logs were available: Tunnel Inspection
+   WildFire Submissions: web interface File Name and URL are both misc, Verdict is category.
+      sender and recipient (Sender Address, Recipient Address) are NOT verified, no logs with those fields were available.
+   Data Filtering: property names checked against a device. web interface File Name and File URL are both misc,
+      there is no separate URL property. The native type field of a data log is THREAT, the view is selected by -Type data.
+   HIP Match: property names checked against a device.
+      Source IPv4 is src, Machine Name is machinename, Operating System is os, HIP is matchname, HIP Type is matchtype.
+   GlobalProtect: property names checked against a device (machinename and hostid through the CLI).
+      Portal/Gateway is portal, Event is eventid, Host Name is machinename, Public IPv4 is public_ip.
+   IP-Tag: property names checked against a device.
+      IP-Address is ip, Tag is tag_name, Event is event_id, Source Name is datasourcename, Source Type is datasource_type.
+   User-ID: property names checked against a device (datasourcename through the CLI).
+      The web interface Tag and Factor Type columns are left out, no property for either could be found on a device.
+      Data Source is datasource, Source Name is datasourcename, Source Type is datasourcetype,
+      Factor Completion Time is factorcompletiontime, Factor Number is factorno, User Provided by Source is userbysource.
+   Decryption: a SELECTION of the web interface columns, which number 27 and do not fit a console. Kept, in web interface
+      order: who and where (app, from, to, src, srcuser, dst, sni), which rule and how (policy_name, proxy_type, tls_version),
+      the certificate (cn, issuer_cn) and the outcome (error). Left out: root certificate, validity dates, serial,
+      fingerprint, key exchange, encryption, EC curve, authentication algorithm, error index, key type and size.
+      Property names checked against a device. policy_name is the decryption policy rule, rule is the security
+      policy rule the session also matched.
+      Policy Name is policy_name, Proxy Type is proxy_type, Server Name Indication is sni, TLS Version is tls_version,
+      Subject Common Name is cn, Issuer Common Name is issuer_cn.
+   Tunnel Inspection: columns from the web interface, property names NOT yet checked against a device field list.
+      Tunnel ID is tunnelid, Monitor Tag is monitortag, Type is subtype (assumed, could be tunnel), Security Rule is rule,
+      Tunnel Inspection Rule is tunnel_insp_rule, Parent Session Id is parent_session_id, Destination User is dstuser.
+   Alarms: property names confirmed by the module author. Rule Group is rulegroup, Description is opaque,
+      Acknowledging Admin is ack_admin, Time Acknowledged is time_acknowledged.
+   Authentication: property names confirmed by the module author, except vendor and serverprofile (likely correct)
+      and desc and authproto (Description, Authentication Protocol), which are NOT verified.
+      Normalized User is normalize_user, Generate Time is TimeGenerated, Type is clienttype,
+      Proxy Auth Method is subtype, Rule is authpolicy.
+   System: web interface Type is subtype, Event is eventid, Description is opaque
+   URL Filtering: the web interface URL column is the misc property
+   Threat: the web interface File Name and URL columns are both the misc property (a file name or a URL, depending on subtype)
+   -->
    <ViewDefinitions>
       <View>
          <Name>PanLog.TrafficTable</Name>
@@ -17,17 +57,27 @@
                <TableColumnHeader/>
                <TableColumnHeader/>
                <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
             </TableHeaders>
             <TableRowEntries>
                <TableRowEntry>
                   <TableColumnItems>
-                     <TableColumnItem><PropertyName>TimeGenerated</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>subtype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>dport</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>action</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>rule</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>session_end_reason</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>bytes</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
                   </TableColumnItems>
@@ -52,19 +102,27 @@
                <TableColumnHeader/>
                <TableColumnHeader/>
                <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
             </TableHeaders>
             <TableRowEntries>
                <TableRowEntry>
                   <TableColumnItems>
-                     <TableColumnItem><PropertyName>TimeGenerated</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>subtype</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>severity</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>threatid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dport</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>action</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>rule</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>severity</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>misc</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
                   </TableColumnItems>
                </TableRowEntry>
@@ -86,17 +144,25 @@
                <TableColumnHeader/>
                <TableColumnHeader/>
                <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
             </TableHeaders>
             <TableRowEntries>
                <TableRowEntry>
                   <TableColumnItems>
-                     <TableColumnItem><PropertyName>TimeGenerated</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>category</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>url_category_list</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>misc</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>category</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>action</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>misc</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>rule</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
                   </TableColumnItems>
                </TableRowEntry>
@@ -116,14 +182,16 @@
                <TableColumnHeader/>
                <TableColumnHeader/>
                <TableColumnHeader/>
+               <TableColumnHeader/>
             </TableHeaders>
             <TableRowEntries>
                <TableRowEntry>
                   <TableColumnItems>
-                     <TableColumnItem><PropertyName>TimeGenerated</PropertyName></TableColumnItem>
-                     <TableColumnItem><PropertyName>severity</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>subtype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>severity</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>eventid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>object</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>opaque</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
                   </TableColumnItems>
@@ -145,16 +213,450 @@
                <TableColumnHeader/>
                <TableColumnHeader/>
                <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
             </TableHeaders>
             <TableRowEntries>
                <TableRowEntry>
                   <TableColumnItems>
-                     <TableColumnItem><PropertyName>TimeGenerated</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>admin</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>host</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>client</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>cmd</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>result</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>path</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>full-path</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>before-change-preview</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>after-change-preview</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>seqno</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.WildfireTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Wildfire</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>misc</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dport</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>rule</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>category</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>action</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>severity</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>sender</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>recipient</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>filetype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.DataTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Data</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>category</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>misc</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>threatid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dport</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>action</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.HipmatchTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Hipmatch</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcipv6</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>machinename</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>os</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>matchname</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>matchtype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.GlobalprotectTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Globalprotect</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>portal</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>status</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>stage</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>eventid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcregion</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>machinename</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>public_ip</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>public_ipv6</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>hostid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>auth_method</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>error</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.IptagTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Iptag</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>vsys</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>ip</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>ip_subnet_range</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>tag_name</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>event_id</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>timeout</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>datasourcename</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>datasource_type</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.UseridTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Userid</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>ip</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>user</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>timeout</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>datasource</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>datasourcename</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>datasourcetype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>factorcompletiontime</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>factorno</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>userbysource</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.DecryptionTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Decryption</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>policy_name</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>proxy_type</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>sni</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>tls_version</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>cn</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>issuer_cn</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>error</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.TunnelTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Tunnel</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>app</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>tunnelid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>monitortag</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>sessionid</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>subtype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>rule</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>tunnel_insp_rule</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>bytes</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>parent_session_id</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>srcuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>from</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dstuser</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>to</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.AlarmTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Alarm</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>admin</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>src</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dst</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>sport</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>dport</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>rulegroup</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>opaque</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>ack_admin</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>time_acknowledged</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+                  </TableColumnItems>
+               </TableRowEntry>
+            </TableRowEntries>
+         </TableControl>
+      </View>
+      <View>
+         <Name>PanLog.AuthTable</Name>
+         <ViewSelectedBy>
+            <TypeName>PanLog.Auth</TypeName>
+         </ViewSelectedBy>
+         <TableControl>
+            <TableHeaders>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+               <TableColumnHeader/>
+            </TableHeaders>
+            <TableRowEntries>
+               <TableRowEntry>
+                  <TableColumnItems>
+                     <TableColumnItem><PropertyName>TimeReceived</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>ip</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>user</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>normalize_user</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>TimeGenerated</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>vendor</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>object</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>serverprofile</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>clienttype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>subtype</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>authpolicy</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>event</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>desc</PropertyName></TableColumnItem>
+                     <TableColumnItem><PropertyName>authproto</PropertyName></TableColumnItem>
                      <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
                   </TableColumnItems>
                </TableRowEntry>
